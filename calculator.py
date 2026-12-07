@@ -30,6 +30,6 @@ def power(base: float, exponent: float) -> float:
     return base**exponent
 
 
-def modulo(a,b):
+def modulo(a, b):
     """Return a modulo b."""
-    return a%b
+    return a % b
