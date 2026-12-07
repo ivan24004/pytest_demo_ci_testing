@@ -9,7 +9,7 @@ Category Partition Method:
 
 import unittest
 
-from calculator import add, divide, multiply, power, subtract
+from calculator import add, addPlusOne, divide, multiply, power, subtract
 
 
 class TestAdd(unittest.TestCase):
@@ -68,6 +68,25 @@ class TestAdd(unittest.TestCase):
     def test_add_float_float(self):
         """Category: a=positive float, b=positive float"""
         self.assertAlmostEqual(add(2.5, 3.7), 6.2, places=7)
+
+
+class TestAddPlusOne(unittest.TestCase):
+    """Test cases for addPlusOne function."""
+
+    def test_add_plus_one_positive_positive(self):
+        self.assertEqual(addPlusOne(2, 3), 6)
+
+    def test_add_plus_one_zero_zero(self):
+        self.assertEqual(addPlusOne(0, 0), 1)
+
+    def test_add_plus_one_negative_positive(self):
+        self.assertEqual(addPlusOne(-2, 3), 2)
+
+    def test_add_plus_one_positive_zero(self):
+        self.assertEqual(addPlusOne(5, 0), 6)
+
+    def test_add_plus_one_large(self):
+        self.assertEqual(addPlusOne(10, 20), 29)
 
 
 class TestSubtract(unittest.TestCase):

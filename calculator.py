@@ -8,6 +8,11 @@ def add(a: float, b: float) -> float:
     return a + b
 
 
+def addPlusOne(a: float, b: float) -> float:
+    """Add two numbers and add 1."""
+    return a + b + 1
+
+
 def subtract(a: float, b: float) -> float:
     """Subtract b from a."""
     return a - b
