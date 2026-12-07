@@ -289,7 +289,7 @@ jobs:
           fi
           # Check the paths git actually changed, not the (untrusted) patch headers.
           git add -A
-          if git diff --cached --name-only --no-renames | grep -q '^\.github/workflows/'; then
+          if git diff --cached --name-only --no-renames -z | grep -qz '^\.github/workflows/'; then
             echo "reason=The lint fix changes files under \`.github/workflows/\`, which ci-fixer does not publish. Run \`$LINT_FIX_COMMAND\` locally." >> "$GITHUB_OUTPUT"
             exit 1
           fi
