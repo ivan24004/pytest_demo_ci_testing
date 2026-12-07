@@ -69,6 +69,10 @@ class TestAdd(unittest.TestCase):
         """Category: a=positive float, b=positive float"""
         self.assertAlmostEqual(add(2.5, 3.7), 6.2, places=7)
 
+    def test_add_large_numbers(self):
+        """Category: a=large positive, b=large positive"""
+        self.assertEqual(add(100, 250), 350)
+
 
 class TestSubtract(unittest.TestCase):
     """
