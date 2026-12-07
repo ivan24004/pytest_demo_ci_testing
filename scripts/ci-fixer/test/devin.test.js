@@ -41,6 +41,9 @@ test("buildPrompt includes the failure, log excerpt and guardrails", () => {
   assert.match(prompt, /PR into `feature\/x`/);
   assert.match(prompt, /Never push to `feature\/x`/);
   assert.match(prompt, /merge the base branch locally/);
+  assert.match(prompt, /author intent is clear/i);
+  assert.match(prompt, /author intent is ambiguous or conflicting/i);
+  assert.match(prompt, /architecture-level/i);
 });
 
 test("buildPrompt allows a fix PR into the default branch", () => {
