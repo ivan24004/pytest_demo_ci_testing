@@ -8,8 +8,10 @@
 //   classify.js existing-pr --repo R --branch B --base B --sha S
 //   classify.js note --repo R --sha S --reason TEXT [--post] [--pr N] [--branch B]
 //                    [--run-url U] [--fixer-run-url U] [--failed-jobs J] [--log-file F]
+//                    [--devin]
 //
-// `config`, `classify` and `existing-pr` print `key=value` lines for $GITHUB_OUTPUT.
+// `config`, `classify`, `existing-pr` and `note --post` print `key=value` lines for
+// $GITHUB_OUTPUT.
 
 const fs = require("node:fs");
 const { execFileSync } = require("node:child_process");
@@ -20,7 +22,12 @@ const REQUIRED_CONFIG_KEYS = [
   "lint_fix_command",
   "lint_verify_command",
 ];
-const CONFIG_DEFAULTS = { lint_step_name: "", node_version: "22" };
+const CONFIG_DEFAULTS = {
+  lint_step_name: "",
+  node_version: "22",
+  devin_enabled: "false",
+  devin_max_acu: "5",
+};
 const FAILED_CONCLUSIONS = new Set(["failure", "timed_out", "startup_failure"]);
 const NOTE_LABEL = "ci-fixer";
 // Notes are posted with GITHUB_TOKEN; only that identity's markers count as duplicates.
@@ -179,6 +186,7 @@ function buildNoteBody({
   branch,
   failedJobs,
   log,
+  devin = false,
 }) {
   const lines = [
     noteMarker(sha),
@@ -203,6 +211,12 @@ function buildNoteBody({
       "```",
       "",
       "</details>",
+    );
+  }
+  if (devin) {
+    lines.push(
+      "",
+      "Devin has been asked to diagnose this failure. It will reply here with a short summary and, only if it is confident, open a small fix PR.",
     );
   }
   lines.push("", "_This note was written by the ci-fixer workflow._");
@@ -463,6 +477,7 @@ function main(argv) {
         branch,
         failedJobs: options["failed-jobs"],
         log: readOptionalFile(options["log-file"]),
+        devin: Boolean(options.devin),
       });
       if (!options.post) {
         process.stdout.write(body);
@@ -476,10 +491,17 @@ function main(argv) {
         body,
       });
       const target = `${result.kind === "pr" ? "PR" : "issue"} #${result.number}`;
-      console.log(
+      console.error(
         result.existing
           ? `A ci-fixer note for ${sha} already exists on ${target}; not posting again.`
           : `Posted ci-fixer note on ${target}.`,
+      );
+      process.stdout.write(
+        toOutputs({
+          note_kind: result.kind,
+          note_number: result.number,
+          note_new: !result.existing,
+        }),
       );
       return 0;
     }
@@ -499,11 +521,13 @@ if (require.main === module) {
 }
 
 module.exports = {
+  BOT_LOGIN,
   buildNoteBody,
   classifyJobs,
   cleanLogLine,
   findExistingFixerPr,
   findPrForSha,
+  ghRunner,
   logExcerpt,
   noteMarker,
   parseArgs,

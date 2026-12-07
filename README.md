@@ -361,7 +361,8 @@ runs on `workflow_run`:
   opens a PR from `ci-fixer/<run-id>` into your branch.
 - **Anything else** (failing tests, lint errors ruff can't fix such as `F821` undefined
   name, fork PRs): it comments on the PR, or opens an issue labelled `ci-fixer` if there is
-  no PR, and the fixer run fails.
+  no PR, and the fixer run fails. For real CI failures on branches in this repo, it also
+  asks Devin to diagnose the problem (see below).
 
 Run the same checks locally with `pip install -r requirements-dev.txt`, then
 `ruff check --fix . && ruff format .`. The commands live in `.github/ci-fixer.yml`.
@@ -375,9 +376,48 @@ Setup notes:
   token as the optional `CI_FIXER_TOKEN` secret if you want CI on fixer PRs.
 - Branch code runs in a job with a read-only token and no secrets. A separate job applies
   the patch and opens the PR. Fork PRs are never auto-fixed.
-- `scripts/ci-fixer/classify.js` holds the classification and note logic; test it with
-  `node --test scripts/ci-fixer/test/classify.test.js`. Source:
+- `scripts/ci-fixer/classify.js` holds the classification and note logic and
+  `scripts/ci-fixer/devin.js` starts Devin sessions; test them with
+  `node --test scripts/ci-fixer/test/*.test.js`. Source:
   [devin-ci-remediation-project](https://github.com/ivan24004/devin-ci-remediation-project).
+
+### Devin diagnosis
+
+When the ruff fix can't handle a failure (failing tests, syntax errors, lint errors that
+need a manual fix), the fixer starts a [Devin](https://devin.ai) session through the Devin
+API. The session gets the branch, commit, failing run URL, failed jobs and a log excerpt.
+
+- Devin always posts **one comment** where the fixer's note went: the PR, the `ci-fixer`
+  issue, or the commit when neither is available. Issues are disabled here, so a branch
+  with no PR gets a commit comment. The comment uses this format:
+
+  ```markdown
+  ### Devin CI diagnosis
+
+  **Problem:** what fails and why (file and line)
+  **Quick fix:** one or two sentences, plus a snippet
+  **Confidence:** high | low
+  **Fix PR:** link, or "none" and why
+  ```
+
+- Devin opens a **fix PR** only when it is highly confident and has verified the fix
+  locally. The fix must be small (about 20 lines in at most 3 files) and must not touch
+  workflows, secrets or dependency versions. The PR goes from `ci-fixer/devin-<run-id>`
+  into your branch. Devin never pushes to existing branches or merges.
+- Each commit gets at most one session. ci-fixer records the session URL in a
+  `github-actions[bot]` commit comment and checks for it before starting another.
+  Sessions are skipped for fork PRs and for commits the branch has already moved past.
+
+Setup:
+
+- Add the repository secrets `DEVIN_API_KEY`, a Devin service user API key (`cog_...`)
+  that can create sessions, and `DEVIN_ORG_ID`, your Devin organization ID (`org-...`).
+  Without them the fixer only writes its note.
+- Devin's GitHub integration needs access to this repo.
+- Turn the feature off with `devin_enabled: false`, or change the per-session ACU cap with
+  `devin_max_acu`, in `.github/ci-fixer.yml`.
+- Logs from the failing branch go into Devin's prompt. Forks are excluded, and the secrets
+  are only given to the step that calls the API, never to branch code.
 
 ---
 

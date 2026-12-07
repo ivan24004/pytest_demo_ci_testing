@@ -56,6 +56,8 @@ test("parseConfig reads the repository config file", () => {
   );
   assert.equal(config.install_command, "pip install -r requirements-dev.txt");
   assert.equal(config.python_version, "3.12");
+  assert.equal(config.devin_enabled, "true");
+  assert.equal(config.devin_max_acu, "5");
 });
 
 test("parseConfig handles quotes, comments and defaults", () => {
@@ -74,6 +76,8 @@ test("parseConfig handles quotes, comments and defaults", () => {
   assert.equal(config.lint_verify_command, 'test -z "$(gofmt -l .)"');
   assert.equal(config.lint_step_name, "");
   assert.equal(config.node_version, "22");
+  assert.equal(config.devin_enabled, "false");
+  assert.equal(config.devin_max_acu, "5");
 });
 
 test("parseConfig rejects missing keys and invalid lines", () => {
@@ -186,6 +190,11 @@ test("buildNoteBody includes marker, reason, run URL and log excerpt", () => {
   assert.match(body, /no-undef/);
   assert.match(body, /<details>/);
   assert.doesNotMatch(buildNoteBody({ sha: SHA, reason: "r" }), /<details>/);
+  assert.doesNotMatch(body, /Devin/);
+  assert.match(
+    buildNoteBody({ sha: SHA, reason: "r", devin: true }),
+    /Devin has been asked to diagnose/,
+  );
 });
 
 test("postNote comments on the PR given by the event", () => {

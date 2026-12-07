@@ -14,3 +14,10 @@ python_version: "3.12"
 install_command: pip install -r requirements-dev.txt
 lint_fix_command: ruff check --fix . && ruff format .
 lint_verify_command: ruff check . && ruff format --check .
+
+# Devin diagnosis for failures the lint fix can't handle (test failures, syntax errors,
+# lint errors that need a manual fix). Needs the DEVIN_API_KEY and DEVIN_ORG_ID secrets;
+# without them the fixer only writes its note. See README.md ("Devin diagnosis").
+devin_enabled: true
+# ACU cap per Devin session.
+devin_max_acu: 5
