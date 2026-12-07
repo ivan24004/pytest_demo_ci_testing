@@ -121,7 +121,7 @@ function buildPrompt({
     );
   }
   lines.push(
-    "2. Identify the root cause by inspecting the commit diff and surrounding code. Do not refactor, upgrade dependencies, or change architecture-level decisions (APIs, interfaces, data models, module boundaries, or design patterns).",
+    "2. Identify the root cause by inspecting the commit diff and surrounding code. Do not refactor, upgrade dependencies, change behavior beyond what fixes the failure, or alter architecture-level decisions (APIs, interfaces, data models, module boundaries, or design patterns).",
     `3. Post exactly one comment on ${where}, using this format:`,
     "",
     "```markdown",
