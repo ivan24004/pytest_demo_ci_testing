@@ -1,0 +1,16 @@
+# Configuration for .github/workflows/ci-fixer.yml.
+# Read from the default branch, so changes only take effect once merged there.
+# Commands run with `bash -c` from the root of the checked-out failing commit.
+
+# Display name of the CI job that runs the linter (`name:` in python-tests.yml).
+lint_job_name: lint
+# Step in that job that runs the linter. A failure in any other step
+# (e.g. dependency install) is not treated as auto-fixable. Leave empty to skip this check.
+lint_step_name: Run lint
+
+# Python version for the fixer's fix job.
+python_version: "3.12"
+
+install_command: pip install -r requirements-dev.txt
+lint_fix_command: ruff check --fix . && ruff format .
+lint_verify_command: ruff check . && ruff format --check .
