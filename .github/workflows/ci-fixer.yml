@@ -179,9 +179,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: ci-fixer-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ci-fixer-${{ github.run_id }}
           path: ${{ runner.temp }}/ci-fixer/
           if-no-files-found: ignore
+          # A full re-run replaces the patch; "re-run failed jobs" reuses it.
+          overwrite: true
           retention-days: 7
 
   publish:
@@ -213,7 +215,7 @@ jobs:
         if: needs.fix.result == 'success'
         uses: actions/download-artifact@v8
         with:
-          name: ci-fixer-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ci-fixer-${{ github.run_id }}
           path: ${{ runner.temp }}/ci-fixer
 
       - name: Decide
