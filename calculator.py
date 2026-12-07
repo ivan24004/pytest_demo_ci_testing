@@ -28,3 +28,8 @@ def divide(a: float, b: float) -> float:
 def power(base: float, exponent: float) -> float:
     """Raise base to the power of exponent."""
     return base**exponent
+
+
+def modulo(a,b):
+    """Return a modulo b."""
+    return a%b
