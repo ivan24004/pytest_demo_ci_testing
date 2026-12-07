@@ -1,9 +1,11 @@
-# Auto-fixes lint failures in the CI workflow. See README.md ("Lint auto-fixer (ci-fixer)").
+# Auto-fixes lint failures in the CI workflow, and asks Devin to diagnose failures it
+# can't fix. See README.md ("Lint auto-fixer (ci-fixer)" and "Devin diagnosis").
 #
 # Three jobs keep untrusted branch code away from write credentials:
 #   classify  read-only   decides note / skip / fix
 #   fix       read-only   runs the branch's install + lint fix + verify, uploads a patch
 #   publish   write       applies the patch to a fresh checkout and opens a PR, or writes a note
+#                         (and starts a Devin session to diagnose the failure)
 # Untrusted values from the event (branch names etc.) are passed through `env:` and
 # never interpolated into scripts.
 name: CI Fixer
@@ -37,6 +39,7 @@ env:
   PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
   FIXER_BRANCH: ci-fixer/${{ github.event.workflow_run.id }}
   CLASSIFY: ${{ github.workspace }}/.ci-fixer/scripts/ci-fixer/classify.js
+  DEVIN_SCRIPT: ${{ github.workspace }}/.ci-fixer/scripts/ci-fixer/devin.js
 
 jobs:
   classify:
@@ -56,6 +59,8 @@ jobs:
       install_command: ${{ steps.config.outputs.install_command }}
       lint_fix_command: ${{ steps.config.outputs.lint_fix_command }}
       lint_verify_command: ${{ steps.config.outputs.lint_verify_command }}
+      devin_enabled: ${{ steps.config.outputs.devin_enabled }}
+      devin_max_acu: ${{ steps.config.outputs.devin_max_acu }}
     steps:
       # Fixer script and config always come from the default branch (trusted).
       - name: Checkout ci-fixer tooling
@@ -230,8 +235,15 @@ jobs:
           INSTALL_COMMAND: ${{ needs.classify.outputs.install_command }}
           LINT_FIX_COMMAND: ${{ needs.classify.outputs.lint_fix_command }}
           LINT_VERIFY_COMMAND: ${{ needs.classify.outputs.lint_verify_command }}
+          DEVIN_ENABLED: ${{ needs.classify.outputs.devin_enabled }}
         run: |
           dir="$RUNNER_TEMP/ci-fixer"
+          # Failures worth a Devin diagnosis: real CI failures on same-repo branches, not
+          # ci-fixer's own errors or the fork / workflow-file / PR-permission cases.
+          devin_eligible() {
+            [ "$DEVIN_ENABLED" = "true" ] && [ "$HEAD_REPO" = "$REPO" ] && echo "devin=true" >> "$GITHUB_OUTPUT"
+            return 0
+          }
           act() {
             echo "action=$1" >> "$GITHUB_OUTPUT"
             [ -z "${2:-}" ] || echo "reason=$2" >> "$GITHUB_OUTPUT"
@@ -243,16 +255,20 @@ jobs:
             act note "ci-fixer could not classify the failure (classify job: $CLASSIFY_RESULT); see the ci-fixer run."
           elif [ "$DECISION" = "note" ]; then
             act note "$CLASSIFY_REASON"
+            devin_eligible
           elif [ "$FIX_JOB_RESULT" != "success" ]; then
             act note "The ci-fixer fix job did not complete (result: $FIX_JOB_RESULT); see the ci-fixer run."
           else
             case "$FIX_RESULT" in
               install_failed)
-                act note "Install command \`$INSTALL_COMMAND\` failed." "$dir/fix.log" ;;
+                act note "Install command \`$INSTALL_COMMAND\` failed." "$dir/fix.log"
+                devin_eligible ;;
               verify_failed)
-                act note "\`$LINT_VERIFY_COMMAND\` still fails after \`$LINT_FIX_COMMAND\`; the remaining problems need a manual fix." "$dir/verify.log" ;;
+                act note "\`$LINT_VERIFY_COMMAND\` still fails after \`$LINT_FIX_COMMAND\`; the remaining problems need a manual fix." "$dir/verify.log"
+                devin_eligible ;;
               no_diff)
-                act note "\`$LINT_FIX_COMMAND\` produced no changes, but CI's lint job failed. The failure may be environment-specific or flaky." "$dir/fix.log" ;;
+                act note "\`$LINT_FIX_COMMAND\` produced no changes, but CI's lint job failed. The failure may be environment-specific or flaky." "$dir/fix.log"
+                devin_eligible ;;
               ok)
                 if [ ! -s "$dir/fix.patch" ]; then
                   act note "The fix job reported changes but produced no patch; see the ci-fixer run."
@@ -338,7 +354,8 @@ jobs:
           echo "::notice title=ci-fixer::Fix PR ($PR_OPERATION): $PR_URL"
 
       # Runs for every outcome other than "PR created" or "skip", including unexpected
-      # errors in earlier steps.
+      # errors in earlier steps. For real CI failures it also starts a Devin session,
+      # at most once per commit (devin.js records it as a commit comment).
       - name: Write note and fail
         if: always() && steps.decide.outputs.action != 'skip' && steps.cpr.outcome != 'success'
         env:
@@ -346,6 +363,11 @@ jobs:
           REASON: ${{ steps.decide.outputs.reason || steps.apply.outputs.reason || (steps.cpr.outcome == 'failure' && 'The lint fix worked, but opening the fix PR failed. Check that "Allow GitHub Actions to create and approve pull requests" is enabled (or that CI_FIXER_TOKEN is valid) and see the ci-fixer run.') || 'ci-fixer hit an unexpected error; see the ci-fixer run.' }}
           FAILED_JOBS: ${{ needs.classify.outputs.failed_jobs }}
           NOTE_LOG_FILE: ${{ steps.decide.outputs.log_file }}
+          DEVIN_ELIGIBLE: ${{ steps.decide.outputs.devin }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          DEVIN_MAX_ACU: ${{ needs.classify.outputs.devin_max_acu }}
+          DEVIN_API_KEY: ${{ secrets.DEVIN_API_KEY }}
+          DEVIN_ORG_ID: ${{ secrets.DEVIN_ORG_ID }}
         run: |
           log_file="$NOTE_LOG_FILE"
           if [ -z "$log_file" ] || [ ! -s "$log_file" ]; then
@@ -356,15 +378,69 @@ jobs:
             echo "::error title=ci-fixer::$REASON"
             exit 1
           fi
-          node "$CLASSIFY" note --post \
-            --repo "$REPO" \
-            --sha "$HEAD_SHA" \
-            --branch "$HEAD_BRANCH" \
-            --pr "$PR_NUMBER" \
-            --reason "$REASON" \
-            --run-url "$RUN_URL" \
-            --fixer-run-url "$FIXER_RUN_URL" \
-            --failed-jobs "$FAILED_JOBS" \
-            --log-file "$log_file"
+
+          devin=false
+          if [ "$DEVIN_ELIGIBLE" = "true" ]; then
+            tip="$(gh api "repos/$REPO/git/ref/heads/$(jq -rn --arg b "$HEAD_BRANCH" '$b | split("/") | map(@uri) | join("/")')" --jq '.object.sha' 2>/dev/null || true)"
+            if [ -z "$DEVIN_API_KEY" ] || [ -z "$DEVIN_ORG_ID" ]; then
+              echo "::notice title=ci-fixer::Devin diagnosis is enabled but the DEVIN_API_KEY / DEVIN_ORG_ID secrets are not set."
+            elif [ "$tip" != "$HEAD_SHA" ]; then
+              echo "::notice title=ci-fixer::Branch moved past $HEAD_SHA; not asking Devin to diagnose a stale commit."
+            else
+              devin=true
+              # A session for this commit may exist from an earlier run (e.g. push CI
+              # before the PR was opened); point to it instead of starting another.
+              devin_session="$(node "$DEVIN_SCRIPT" existing --repo "$REPO" --sha "$HEAD_SHA" | sed -n 's/^session_url=//p')"
+            fi
+          fi
+
+          note_args=(note --post
+            --repo "$REPO"
+            --sha "$HEAD_SHA"
+            --branch "$HEAD_BRANCH"
+            --pr "$PR_NUMBER"
+            --reason "$REASON"
+            --run-url "$RUN_URL"
+            --fixer-run-url "$FIXER_RUN_URL"
+            --failed-jobs "$FAILED_JOBS"
+            --log-file "$log_file")
+          if [ -n "${devin_session:-}" ]; then
+            note_args+=(--devin-session "$devin_session")
+            devin=false
+          elif [ "$devin" = "true" ]; then
+            note_args+=(--devin)
+          fi
+          note_out="$RUNNER_TEMP/note.out"
+          if node "$CLASSIFY" "${note_args[@]}" > "$note_out"; then
+            note_kind="$(sed -n 's/^note_kind=//p' "$note_out")"
+            note_number="$(sed -n 's/^note_number=//p' "$note_out")"
+          else
+            # E.g. issues are disabled and there is no PR: Devin comments on the commit.
+            echo "::warning title=ci-fixer::Could not post the ci-fixer note."
+            note_kind=commit note_number=""
+          fi
+
+          if [ "$devin" = "true" ]; then
+            if node "$DEVIN_SCRIPT" start \
+              --repo "$REPO" \
+              --branch "$HEAD_BRANCH" \
+              --sha "$HEAD_SHA" \
+              --run-id "$RUN_ID" \
+              --run-url "$RUN_URL" \
+              --event "$RUN_EVENT" \
+              --reason "$REASON" \
+              --failed-jobs "$FAILED_JOBS" \
+              --log-file "$log_file" \
+              --target "$note_kind" \
+              --target-number "$note_number" \
+              --max-acu "$DEVIN_MAX_ACU" > "$RUNNER_TEMP/devin.out"; then
+              session_url="$(sed -n 's/^session_url=//p' "$RUNNER_TEMP/devin.out")"
+              echo "::notice title=ci-fixer::Devin is diagnosing this failure: $session_url"
+              echo "Devin session: $session_url" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::warning title=ci-fixer::Could not start a Devin session; see the log above."
+            fi
+          fi
+
           echo "::error title=ci-fixer::$REASON"
           exit 1
