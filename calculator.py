@@ -10,7 +10,7 @@ def add(a: float, b: float) -> float:
 
 def subtract(a: float, b: float) -> float:
     """Subtract b from a."""
-    return a - b
+    return b - a
 
 
 def multiply(a: float, b: float) -> float:
