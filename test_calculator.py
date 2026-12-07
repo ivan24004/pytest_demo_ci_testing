@@ -71,7 +71,7 @@ class TestAdd(unittest.TestCase):
 
     def test_add_two_digits(self):
         """Category: a=two-digit positive, b=two-digit positive"""
-        self.assertEqual(add(10, 20), 31)
+        self.assertEqual(add(10, 20), 30)
 
 
 class TestSubtract(unittest.TestCase):
