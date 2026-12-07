@@ -226,6 +226,27 @@ test("postNote finds the PR by head SHA and skips duplicates", () => {
   assert.ok(!calls.some((call) => call.args[1] === "comment"));
 });
 
+test("postNote only uses a same-SHA PR whose head branch matches", () => {
+  const { gh, calls } = fakeGh({
+    "pr list": JSON.stringify([
+      { number: 3, headRefOid: SHA, headRefName: "other" },
+      { number: 4, headRefOid: SHA, headRefName: "feature" },
+    ]),
+    "api --paginate": "",
+  });
+  const result = postNote({
+    repo: "o/r",
+    sha: SHA,
+    branch: "feature",
+    body: "note",
+    gh,
+  });
+  assert.deepEqual(result, { kind: "pr", number: "4", existing: false });
+  assert.ok(
+    calls.some((call) => call.args[1] === "comment" && call.args[2] === "4"),
+  );
+});
+
 test("postNote opens a labeled issue when there is no PR", () => {
   const { gh, calls } = fakeGh({
     "pr list": "[]",
