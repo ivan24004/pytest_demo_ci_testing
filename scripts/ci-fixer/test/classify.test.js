@@ -195,6 +195,17 @@ test("buildNoteBody includes marker, reason, run URL and log excerpt", () => {
     buildNoteBody({ sha: SHA, reason: "r", devin: true }),
     /Devin has been asked to diagnose/,
   );
+  const linked = buildNoteBody({
+    sha: SHA,
+    reason: "r",
+    devin: true,
+    devinSession: "https://app.devin.ai/sessions/1",
+  });
+  assert.match(
+    linked,
+    /already diagnosing this commit: https:\/\/app.devin.ai\/sessions\/1/,
+  );
+  assert.doesNotMatch(linked, /has been asked/);
 });
 
 test("postNote comments on the PR given by the event", () => {

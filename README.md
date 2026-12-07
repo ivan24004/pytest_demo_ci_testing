@@ -405,7 +405,8 @@ API. The session gets the branch, commit, failing run URL, failed jobs and a log
   workflows, secrets or dependency versions. The PR goes from `ci-fixer/devin-<run-id>`
   into your branch. Devin never pushes to existing branches or merges.
 - Each commit gets at most one session. ci-fixer records the session URL in a
-  `github-actions[bot]` commit comment and checks for it before starting another.
+  `github-actions[bot]` commit comment and checks for it before starting another. If a later run notes the same commit on a PR, that
+  note links to the existing session.
   Sessions are skipped for fork PRs and for commits the branch has already moved past.
 
 Setup:

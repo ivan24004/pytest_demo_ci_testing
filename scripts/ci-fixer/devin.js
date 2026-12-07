@@ -7,6 +7,7 @@
 //   devin.js start --repo R --branch B --sha S --run-id N --run-url U --reason TEXT [--event E]
 //                  [--failed-jobs J] [--log-file F] [--target pr|issue|commit]
 //                  [--target-number N] [--max-acu 5] [--dry-run]
+//   devin.js existing --repo R --sha S
 //
 // At most one session per commit: after a session starts, a marker commit comment is
 // written with `gh` (needs GH_TOKEN with contents: write). If one already exists, no new
@@ -200,13 +201,19 @@ function requireOption(options, key) {
 
 async function main(argv) {
   const [command, ...rest] = argv;
-  if (command !== "start") {
+  if (command !== "start" && command !== "existing") {
     console.error(`Unknown command: ${command || "(none)"}`);
     return 2;
   }
   const { options } = parseArgs(rest);
   const repo = requireOption(options, "repo");
   const sha = requireOption(options, "sha");
+  if (command === "existing") {
+    process.stdout.write(
+      toOutputs({ session_url: findSessionRecord({ repo, sha }) }),
+    );
+    return 0;
+  }
   const prompt = buildPrompt({
     repo,
     sha,

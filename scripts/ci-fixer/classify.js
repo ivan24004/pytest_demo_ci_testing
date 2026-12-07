@@ -8,7 +8,7 @@
 //   classify.js existing-pr --repo R --branch B --base B --sha S
 //   classify.js note --repo R --sha S --reason TEXT [--post] [--pr N] [--branch B]
 //                    [--run-url U] [--fixer-run-url U] [--failed-jobs J] [--log-file F]
-//                    [--devin]
+//                    [--devin] [--devin-session URL]
 //
 // `config`, `classify`, `existing-pr` and `note --post` print `key=value` lines for
 // $GITHUB_OUTPUT.
@@ -187,6 +187,7 @@ function buildNoteBody({
   failedJobs,
   log,
   devin = false,
+  devinSession = "",
 }) {
   const lines = [
     noteMarker(sha),
@@ -213,7 +214,12 @@ function buildNoteBody({
       "</details>",
     );
   }
-  if (devin) {
+  if (devinSession) {
+    lines.push(
+      "",
+      `Devin is already diagnosing this commit: ${devinSession}. Its summary is posted where that session was started.`,
+    );
+  } else if (devin) {
     lines.push(
       "",
       "Devin has been asked to diagnose this failure. It will reply here with a short summary and, only if it is confident, open a small fix PR.",
@@ -478,6 +484,10 @@ function main(argv) {
         failedJobs: options["failed-jobs"],
         log: readOptionalFile(options["log-file"]),
         devin: Boolean(options.devin),
+        devinSession:
+          typeof options["devin-session"] === "string"
+            ? options["devin-session"]
+            : "",
       });
       if (!options.post) {
         process.stdout.write(body);

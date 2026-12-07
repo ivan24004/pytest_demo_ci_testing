@@ -388,6 +388,9 @@ jobs:
               echo "::notice title=ci-fixer::Branch moved past $HEAD_SHA; not asking Devin to diagnose a stale commit."
             else
               devin=true
+              # A session for this commit may exist from an earlier run (e.g. push CI
+              # before the PR was opened); point to it instead of starting another.
+              devin_session="$(node "$DEVIN_SCRIPT" existing --repo "$REPO" --sha "$HEAD_SHA" | sed -n 's/^session_url=//p')"
             fi
           fi
 
@@ -401,7 +404,12 @@ jobs:
             --fixer-run-url "$FIXER_RUN_URL"
             --failed-jobs "$FAILED_JOBS"
             --log-file "$log_file")
-          [ "$devin" = "true" ] && note_args+=(--devin)
+          if [ -n "${devin_session:-}" ]; then
+            note_args+=(--devin-session "$devin_session")
+            devin=false
+          elif [ "$devin" = "true" ]; then
+            note_args+=(--devin)
+          fi
           note_out="$RUNNER_TEMP/note.out"
           if node "$CLASSIFY" "${note_args[@]}" > "$note_out"; then
             note_kind="$(sed -n 's/^note_kind=//p' "$note_out")"
