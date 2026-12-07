@@ -387,9 +387,9 @@ When the ruff fix can't handle a failure (failing tests, syntax errors, lint err
 need a manual fix), the fixer starts a [Devin](https://devin.ai) session through the Devin
 API. The session gets the branch, commit, failing run URL, failed jobs and a log excerpt.
 
-- Devin always posts **one comment** where the fixer's note went: the PR, the `ci-fixer`
-  issue, or the commit when neither is available. Issues are disabled here, so a branch
-  with no PR gets a commit comment. The comment uses this format:
+- ci-fixer starts the session first, then writes its note with a link to the session.
+  Devin always posts **one comment**, on the PR, or on the commit if the branch has no PR.
+  The comment uses this format:
 
   ```markdown
   ### Devin CI diagnosis
@@ -405,9 +405,9 @@ API. The session gets the branch, commit, failing run URL, failed jobs and a log
   workflows, secrets or dependency versions. The PR goes from `ci-fixer/devin-<run-id>`
   into your branch. Devin never pushes to existing branches or merges.
 - Each commit gets at most one session. ci-fixer records the session URL in a
-  `github-actions[bot]` commit comment and checks for it before starting another. If a later run notes the same commit on a PR, that
-  note links to the existing session.
-  Sessions are skipped for fork PRs and for commits the branch has already moved past.
+  `github-actions[bot]` commit comment and checks for it before starting another; a later
+  run for the same commit links to the existing session. Sessions are skipped for fork PRs
+  and for commits the branch has already moved past.
 
 Setup:
 

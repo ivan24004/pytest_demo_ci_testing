@@ -379,7 +379,9 @@ jobs:
             exit 1
           fi
 
-          devin=false
+          # The Devin session starts before the note, so the note only links to a session
+          # that exists. Devin comments on the PR, or on the commit if there is no PR.
+          devin_session=""
           if [ "$DEVIN_ELIGIBLE" = "true" ]; then
             tip="$(gh api "repos/$REPO/git/ref/heads/$(jq -rn --arg b "$HEAD_BRANCH" '$b | split("/") | map(@uri) | join("/")')" --jq '.object.sha' 2>/dev/null || true)"
             if [ -z "$DEVIN_API_KEY" ] || [ -z "$DEVIN_ORG_ID" ]; then
@@ -387,10 +389,29 @@ jobs:
             elif [ "$tip" != "$HEAD_SHA" ]; then
               echo "::notice title=ci-fixer::Branch moved past $HEAD_SHA; not asking Devin to diagnose a stale commit."
             else
-              devin=true
-              # A session for this commit may exist from an earlier run (e.g. push CI
-              # before the PR was opened); point to it instead of starting another.
-              devin_session="$(node "$DEVIN_SCRIPT" existing --repo "$REPO" --sha "$HEAD_SHA" | sed -n 's/^session_url=//p')"
+              pr="$(node "$CLASSIFY" find-pr --repo "$REPO" --sha "$HEAD_SHA" --branch "$HEAD_BRANCH" --pr "$PR_NUMBER" | sed -n 's/^pr_number=//p')"
+              target="commit"
+              [ -z "$pr" ] || target="pr"
+              # devin.js reuses a session already recorded for this commit.
+              if node "$DEVIN_SCRIPT" start \
+                --repo "$REPO" \
+                --branch "$HEAD_BRANCH" \
+                --sha "$HEAD_SHA" \
+                --run-id "$RUN_ID" \
+                --run-url "$RUN_URL" \
+                --event "$RUN_EVENT" \
+                --reason "$REASON" \
+                --failed-jobs "$FAILED_JOBS" \
+                --log-file "$log_file" \
+                --target "$target" \
+                --target-number "$pr" \
+                --max-acu "$DEVIN_MAX_ACU" > "$RUNNER_TEMP/devin.out"; then
+                devin_session="$(sed -n 's/^session_url=//p' "$RUNNER_TEMP/devin.out")"
+                echo "::notice title=ci-fixer::Devin is diagnosing this failure: $devin_session"
+                echo "Devin session: $devin_session" >> "$GITHUB_STEP_SUMMARY"
+              else
+                echo "::warning title=ci-fixer::Could not start a Devin session; see the log above."
+              fi
             fi
           fi
 
@@ -404,43 +425,8 @@ jobs:
             --fixer-run-url "$FIXER_RUN_URL"
             --failed-jobs "$FAILED_JOBS"
             --log-file "$log_file")
-          if [ -n "${devin_session:-}" ]; then
-            note_args+=(--devin-session "$devin_session")
-            devin=false
-          elif [ "$devin" = "true" ]; then
-            note_args+=(--devin)
-          fi
-          note_out="$RUNNER_TEMP/note.out"
-          if node "$CLASSIFY" "${note_args[@]}" > "$note_out"; then
-            note_kind="$(sed -n 's/^note_kind=//p' "$note_out")"
-            note_number="$(sed -n 's/^note_number=//p' "$note_out")"
-          else
-            # E.g. issues are disabled and there is no PR: Devin comments on the commit.
-            echo "::warning title=ci-fixer::Could not post the ci-fixer note."
-            note_kind=commit note_number=""
-          fi
-
-          if [ "$devin" = "true" ]; then
-            if node "$DEVIN_SCRIPT" start \
-              --repo "$REPO" \
-              --branch "$HEAD_BRANCH" \
-              --sha "$HEAD_SHA" \
-              --run-id "$RUN_ID" \
-              --run-url "$RUN_URL" \
-              --event "$RUN_EVENT" \
-              --reason "$REASON" \
-              --failed-jobs "$FAILED_JOBS" \
-              --log-file "$log_file" \
-              --target "$note_kind" \
-              --target-number "$note_number" \
-              --max-acu "$DEVIN_MAX_ACU" > "$RUNNER_TEMP/devin.out"; then
-              session_url="$(sed -n 's/^session_url=//p' "$RUNNER_TEMP/devin.out")"
-              echo "::notice title=ci-fixer::Devin is diagnosing this failure: $session_url"
-              echo "Devin session: $session_url" >> "$GITHUB_STEP_SUMMARY"
-            else
-              echo "::warning title=ci-fixer::Could not start a Devin session; see the log above."
-            fi
-          fi
+          [ -z "$devin_session" ] || note_args+=(--devin-session "$devin_session")
+          node "$CLASSIFY" "${note_args[@]}" > /dev/null || echo "::warning title=ci-fixer::Could not post the ci-fixer note."
 
           echo "::error title=ci-fixer::$REASON"
           exit 1

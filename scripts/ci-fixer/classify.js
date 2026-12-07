@@ -8,7 +8,8 @@
 //   classify.js existing-pr --repo R --branch B --base B --sha S
 //   classify.js note --repo R --sha S --reason TEXT [--post] [--pr N] [--branch B]
 //                    [--run-url U] [--fixer-run-url U] [--failed-jobs J] [--log-file F]
-//                    [--devin] [--devin-session URL]
+//                    [--devin-session URL]
+//   classify.js find-pr --repo R --sha S [--branch B] [--pr N]
 //
 // `config`, `classify`, `existing-pr` and `note --post` print `key=value` lines for
 // $GITHUB_OUTPUT.
@@ -186,7 +187,6 @@ function buildNoteBody({
   branch,
   failedJobs,
   log,
-  devin = false,
   devinSession = "",
 }) {
   const lines = [
@@ -217,12 +217,7 @@ function buildNoteBody({
   if (devinSession) {
     lines.push(
       "",
-      `Devin is already diagnosing this commit: ${devinSession}. Its summary is posted where that session was started.`,
-    );
-  } else if (devin) {
-    lines.push(
-      "",
-      "Devin has been asked to diagnose this failure. It will reply here with a short summary and, only if it is confident, open a small fix PR.",
+      `Devin is diagnosing this commit: ${devinSession}. It comments with a short summary of the problem and the quick fix and, only if it is confident, opens a small fix PR.`,
     );
   }
   lines.push("", "_This note was written by the ci-fixer workflow._");
@@ -471,6 +466,18 @@ function main(argv) {
       process.stdout.write(toOutputs({ existing_pr: url }));
       return 0;
     }
+    case "find-pr": {
+      const pr =
+        typeof options.pr === "string" && options.pr
+          ? options.pr
+          : findPrForSha({
+              repo: requireOption(options, "repo"),
+              sha: requireOption(options, "sha"),
+              branch: typeof options.branch === "string" ? options.branch : "",
+            });
+      process.stdout.write(toOutputs({ pr_number: pr || "" }));
+      return 0;
+    }
     case "note": {
       const repo = requireOption(options, "repo");
       const sha = requireOption(options, "sha");
@@ -483,7 +490,6 @@ function main(argv) {
         branch,
         failedJobs: options["failed-jobs"],
         log: readOptionalFile(options["log-file"]),
-        devin: Boolean(options.devin),
         devinSession:
           typeof options["devin-session"] === "string"
             ? options["devin-session"]
