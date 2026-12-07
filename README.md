@@ -36,7 +36,8 @@ This project contains a simple calculator with automated tests. Here's what's in
 ├── requirements.txt       # Python dependencies (pytest, pytest-cov)
 ├── .github/
 │   └── workflows/
-│       └── python-tests.yml  # GitHub Actions workflow (the automation!)
+│       ├── python-tests.yml  # "CI" workflow: lint + tests (the automation!)
+│       └── ci-fixer.yml      # Opens a PR that fixes lint failures in CI
 └── README.md
 ```
 
@@ -52,7 +53,7 @@ Every GitHub Actions workflow has these main parts:
 
 #### 1. **Workflow Name**
 ```yaml
-name: Python Unit Tests Demo
+name: CI
 ```
 - This is just a label for your workflow (shows up in the GitHub Actions tab)
 
@@ -346,6 +347,37 @@ Try these exercises to deepen your understanding:
 ### Can't see the Actions tab?
 - Make sure you're viewing the repository on GitHub (not just locally)
 - The repository needs to be pushed to GitHub (not just local)
+
+---
+
+## 🤖 Lint auto-fixer (ci-fixer)
+
+The `CI` workflow has a `lint` job that runs [ruff](https://docs.astral.sh/ruff/)
+(`ruff check . && ruff format --check .`). When CI fails, `.github/workflows/ci-fixer.yml`
+runs on `workflow_run`:
+
+- **Lint-only failure** (only the `lint` job failed, in its `Run lint` step): it runs
+  `ruff check --fix . && ruff format .` on the failing commit and, if `ruff` then passes,
+  opens a PR from `ci-fixer/<run-id>` into your branch.
+- **Anything else** (failing tests, lint errors ruff can't fix such as `F821` undefined
+  name, fork PRs): it comments on the PR, or opens an issue labelled `ci-fixer` if there is
+  no PR, and the fixer run fails.
+
+Run the same checks locally with `pip install -r requirements-dev.txt`, then
+`ruff check --fix . && ruff format .`. The commands live in `.github/ci-fixer.yml`.
+
+Setup notes:
+
+- `ci-fixer.yml` only triggers from the default branch, so it does nothing until merged.
+- Enable _Settings → Actions → General → Workflow permissions → "Allow GitHub Actions to
+  create and approve pull requests"_, or the fixer can't open its PR.
+- PRs opened with the default `GITHUB_TOKEN` don't trigger CI. Add a PAT or GitHub App
+  token as the optional `CI_FIXER_TOKEN` secret if you want CI on fixer PRs.
+- Branch code runs in a job with a read-only token and no secrets. A separate job applies
+  the patch and opens the PR. Fork PRs are never auto-fixed.
+- `scripts/ci-fixer/classify.js` holds the classification and note logic; test it with
+  `node --test scripts/ci-fixer/test/classify.test.js`. Source:
+  [devin-ci-remediation-project](https://github.com/ivan24004/devin-ci-remediation-project).
 
 ---
 
