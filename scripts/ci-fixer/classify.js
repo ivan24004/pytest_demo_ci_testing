@@ -217,7 +217,7 @@ function ghRunner(args, { input } = {}) {
   });
 }
 
-function findPrForSha({ repo, sha, gh = ghRunner }) {
+function findPrForSha({ repo, sha, branch, gh = ghRunner }) {
   const prs = JSON.parse(
     gh([
       "pr",
@@ -229,10 +229,15 @@ function findPrForSha({ repo, sha, gh = ghRunner }) {
       "--limit",
       "100",
       "--json",
-      "number,headRefOid",
+      "number,headRefOid,headRefName",
     ]),
   );
-  const pr = prs.find((candidate) => candidate.headRefOid === sha);
+  // Two branches can point at the same commit; prefer the PR for this run's branch.
+  const pr = prs.find(
+    (candidate) =>
+      candidate.headRefOid === sha &&
+      (!branch || candidate.headRefName === branch),
+  );
   return pr ? String(pr.number) : "";
 }
 
@@ -254,7 +259,7 @@ function postNote({
 }) {
   const marker = noteMarker(sha);
   const filter = botMarkerFilter(marker, botLogin);
-  const pr = prNumber || findPrForSha({ repo, sha, gh });
+  const pr = prNumber || findPrForSha({ repo, sha, branch, gh });
 
   if (pr) {
     const existingComments = gh([
