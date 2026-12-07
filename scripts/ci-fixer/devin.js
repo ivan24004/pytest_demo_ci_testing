@@ -121,7 +121,7 @@ function buildPrompt({
     );
   }
   lines.push(
-    "2. Identify the root cause. Do not refactor, upgrade dependencies, or change behavior beyond what fixes the failure.",
+    "2. Identify the root cause by inspecting the commit diff and surrounding code. Do not refactor, upgrade dependencies, or change architecture-level decisions (APIs, interfaces, data models, module boundaries, or design patterns).",
     `3. Post exactly one comment on ${where}, using this format:`,
     "",
     "```markdown",
@@ -136,13 +136,18 @@ function buildPrompt({
     "```",
     "",
     "4. Open a fix PR only if ALL of these hold:",
+    "   - author intent is clear: the failure is an obvious bug or typo (for example, a broken implementation against existing tests, or a clearly wrong test expectation), NOT conflicting or ambiguous intent;",
     "   - your confidence is high and you verified the fix locally (the failing command now passes);",
-    "   - the change is small: at most about 20 changed lines in at most 3 files;",
+    "   - the change is small (at most about 20 changed lines in at most 3 files) and local — no architecture-level changes (APIs, interfaces, data models, or module structure);",
     "   - it does not touch `.github/workflows/`, secrets, or dependency versions (unless a dependency pin is the bug).",
     `   Push the fix to a new branch named \`${fixBranch}\` and open the PR into \`${branch}\`, the branch that failed.`,
     "   Title it `ci-fixer (Devin): <short description>` and put the same Problem / Quick fix summary at the top of the PR body.",
     `5. Never push to \`${branch}\` or any other existing branch, and never merge anything.`,
-    "6. If you are not confident, if the failure looks flaky or infrastructure-related, or if the fix is not small, do not open a PR. Say so in the comment and give your best hypothesis.",
+    "6. Set `Confidence: low` and do NOT open a fix PR if ANY of these apply:",
+    "   - author intent is ambiguous or conflicting — for example, the PR changes both implementation and tests in a way that suggests an intentional behavior change (even if other tests still fail), or the fix would effectively revert the PR's apparent intent;",
+    "   - fixing the failure requires choosing between competing behaviors or making an architecture-level decision;",
+    "   - the failure looks flaky or infrastructure-related, or the fix is not small.",
+    "   In those cases, still post the diagnosis comment explaining the ambiguity and the options for the author, and set `Fix PR: none`.",
     "7. Be quick. Stop as soon as the comment (and the PR, if any) is posted; do not wait for CI or ask for confirmation.",
   );
   return `${lines.join("\n")}\n`;
