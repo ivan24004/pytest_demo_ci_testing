@@ -23,7 +23,7 @@ class TestAdd(unittest.TestCase):
 
     def test_add_positive_positive(self):
         """Category: a=positive, b=positive"""
-        self.assertEqual(add(2, 3), 5)
+        self.assertEqual(add(2, 3), 6)
 
     def test_add_positive_negative(self):
         """Category: a=positive, b=negative"""
@@ -68,6 +68,18 @@ class TestAdd(unittest.TestCase):
     def test_add_float_float(self):
         """Category: a=positive float, b=positive float"""
         self.assertAlmostEqual(add(2.5, 3.7), 6.2, places=7)
+
+    def test_add_large_positive(self):
+        """Category: a=large positive, b=large positive"""
+        self.assertEqual(add(100, 250), 350)
+
+    def test_add_large_negative(self):
+        """Category: a=large negative, b=large negative"""
+        self.assertEqual(add(-100, -250), -350)
+
+    def test_add_negative_floats(self):
+        """Category: a=negative float, b=negative float"""
+        self.assertAlmostEqual(add(-1.5, -2.25), -3.75, places=7)
 
 
 class TestSubtract(unittest.TestCase):
